@@ -87,15 +87,7 @@ gh auth login --hostname github.com --git-protocol https --web --expiring
 
 `--expiring` makes the token last only hours; `gh` refreshes it in the background, so a leaked copy goes stale fast. It's opt-in and [fairly new](https://github.blog/changelog/2026-10-21-github-cli-opt-in-to-expiring-auto-refreshing-oauth-tokens).
 
-When it asks "Authenticate Git with your GitHub credentials?", answer **No**. This one got me. If another credential helper is already configured (Homebrew's git sets up the keychain), saying yes makes `gh` *save a copy* of its token into the keychain rather than serve it. Git keeps working, through a stored copy that never refreshes. Step 4 does this properly.
-
-### 4. Make gh git's credential helper for GitHub
-
-```bash
-gh auth setup-git
-```
-
-This adds a block like this to `~/.gitconfig`:
+An expiring token only works if `gh` hands git the current token every time it connects, so `gh` offers to become git's credential helper. Choose **Set up gh as your Git credential helper (recommended)**. It adds a block like this to `~/.gitconfig`:
 
 ```ini
 [credential "https://github.com"]
@@ -103,9 +95,11 @@ This adds a block like this to `~/.gitconfig`:
 	helper = !/opt/homebrew/bin/gh auth git-credential
 ```
 
-The empty `helper =` clears any helpers inherited from system config, for github.com only. Then git asks `gh` for the current token every time it connects. Other hosts keep using whatever they used before.
+The empty `helper =` clears any helpers inherited from system config (Homebrew's git sets up the macOS keychain), for github.com only. Then git asks `gh` for the current token on every connection. Other hosts keep using whatever they used before. If you picked "Continue without it," `gh auth setup-git` writes the same block.
 
-### 5. Route SSH remotes over HTTPS
+This prompt has a history. In my first pilot I logged in *without* `--expiring`, and that version asks a different question: "Authenticate Git with your GitHub credentials?" I said yes, and since the keychain was already a helper, `gh` saved a copy of its token *into the keychain* instead of serving it. Git kept working, through a stored copy that would never refresh. So the first version of our runbook said to answer No and run `gh auth setup-git` yourself. Then we switched the runbook to expiring tokens without re-testing that path, and the advice no longer matched the prompt people actually saw. A colleague caught it by running the runbook exactly as written. Lesson re-learned: the only real test of a runbook is someone else following it on a clean machine.
+
+### 4. Route SSH remotes over HTTPS
 
 Your existing clones still have `git@github.com:...` URLs. Rather than editing every one:
 
@@ -142,7 +136,7 @@ git --no-pager config --show-origin --get-all credential.https://github.com.help
 # => file:/Users/me/.gitconfig	!/opt/homebrew/bin/gh auth git-credential
 ```
 
-The blank first entry matters; without it, the keychain still runs ahead of `gh`.
+The blank first entry matters; without it, the keychain still runs ahead of `gh`. If this doesn't match, run `gh auth setup-git`.
 
 And git should actually *call* only `gh` when it connects:
 
@@ -158,7 +152,7 @@ Then clean up: revoke apps and tokens you don't use at [github.com/settings/appl
 
 ## If your dotfiles own ~/.gitconfig
 
-If your dotfiles install *copies* `~/.gitconfig` into place, the next install silently erases steps 4 and 5, and you'll drift back to pasting a long-lived token into the keychain. Put this in the repo's copy instead:
+If your dotfiles install *copies* `~/.gitconfig` into place, the next install silently erases what steps 3 and 4 added, and you'll drift back to pasting a long-lived token into the keychain. Put this in the repo's copy instead:
 
 ```ini
 [credential "https://github.com"]
@@ -172,6 +166,6 @@ If your dotfiles install *copies* `~/.gitconfig` into place, the next install si
 	insteadOf = ssh://git@github.com/
 ```
 
-It calls `gh` by name, because `gh auth setup-git` writes an absolute path, and that path differs between Apple silicon and Intel Macs.
+It calls `gh` by name, because `gh` itself writes an absolute path, and that path differs between Apple silicon and Intel Macs.
 
 That's it. My [github.com/ozydingo.keys](https://github.com/ozydingo.keys) is now a blank page, which is the most secure thing I've published all year.
