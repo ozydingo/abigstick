@@ -1,0 +1,177 @@
+---
+title: "Your Public Key Is Public"
+description: "Something, something, AI broke encryption? What the news actually says, why GitHub SSH keys are the first thing to fix, and the five-step switch to gh-managed tokens."
+date: 2026-12-04 09:00:00 -0500
+tags: [security, git, github, cryptography, ai]
+---
+
+Something, something, AI broke encryption?
+
+That was roughly my level of understanding at the start of this week. A coworker dropped a link to a tweet from Cloudflare's CEO in Slack, someone else mentioned OpenAI's math results, and the general vibe was somewhere between "the internet is over" and "it's crypto Twitter, ignore it." I wanted to know which one it was, and whether I needed to do anything. It turns out the answer is "a bit of both" and "yes, one cheap thing, today."
+
+## Hype, then not hype
+
+There's been a steady drip of AI-and-cryptography news this year, and most of it was real research wrapped in hype:
+
+- In July, Anthropic [showed](https://www.anthropic.com/research/discovering-cryptographic-weaknesses) Claude finding a much faster attack on AES-128 *cut down to 7 of its 10 rounds*, plus a weakness in HAWK, a post-quantum signature candidate nobody deploys. Interesting; zero production impact, and Anthropic said so.
+- OpenAI published big batches of AI-generated math through the fall. None of it attacked encryption directly, but it's what got the cryptocurrency world nervous about elliptic curves.
+- On November 30, Anthropic released papers on a theoretical quantum attack against the lattice math behind the *new* post-quantum standards. An independent panel of cryptographers [called the cost "galactic"](https://cirg.org/statements/1/).
+
+When I first ran the news through my "is this real" filter, the verdict was: real research, nothing to change. Then a teammate's link to [Matthew Prince's replies](https://x.com/AndrewCurran_/status/2128343597850448185) led me to the thing I'd missed.
+
+On December 2, the ONCD, NSA and CISA put out a [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) saying US AI companies had "disclosed discoveries that impact the security of some cryptography currently in use." The same day: an [NSA advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) on immediate steps toward post-quantum crypto, and a [joint statement](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography) from Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle backing it. Eight rivals co-signing within hours doesn't happen by accident.
+
+That's different in kind. It's not a rumor or a viral post; it's the government saying something real was disclosed about crypto that's in use *today*. (It also refers to "the latest generation of SI models," which I'm choosing to ignore.)
+
+It's still not "AI broke encryption." The statement calls it "not an immediate and widespread threat," names no algorithms, and sets no deadline. The most consistent reading is an attack that's a lot cheaper than anyone thought but still expensive: a shrinking safety margin, not an open lock. The lesson for me was that the earlier noise was mostly noise, which made it very easy to dismiss the one item that wasn't.
+
+## Which encryption?
+
+Public-key cryptography: RSA and elliptic curves. Every action in the NSA advisory is about key exchange, signatures and certificates, and the NSA's own required suite still keeps AES-256 and SHA-384.
+
+So, the stuff people worry about first is fine:
+
+- S3 and KMS encryption at rest: AES-256.
+- Rails encrypted attributes, credentials and cookies: AES-GCM and HMAC.
+- S3 presigned URLs: HMAC-SHA256.
+
+Watch the naming trap: "signed" doesn't mean public-key. Rails signed cookies and JWT `HS256` are HMAC, which is symmetric. JWT `RS256`/`ES256`, SSH keys, TLS certificates and CloudFront signed URLs are public-key.
+
+Which public-key algorithms? Nobody official has said. As [reported](https://words.filippo.io/nsa-advisory/), the NSA advisory flags elliptic curves other than P-384 and P-521, and EdDSA, and Filippo Valsorda reads it as P-256 and Curve25519/Ed25519 being likely weakened, with RSA and P-384 possibly fine as stopgaps. Prince's take was broader: assume anything RSA or elliptic-curve. I'm treating the 256-bit curves as the likely target and RSA as "unclear."
+
+Why public-key and not AES? I'd always had a vague sense that public-key crypto was the *stronger* kind, because it's built on a one-way function. It isn't. AES is designed to have no exploitable structure at all. Public-key crypto *needs* structure: the public key has to be mathematically tied to the private key, and structure is exactly what attackers exploit. "Move to post-quantum," in this context, really means "move off RSA and elliptic curves": NIST's post-quantum algorithms are the only standardized replacements, whether or not quantum computers are involved.
+
+## Why GitHub SSH keys first
+
+For each thing in my stack that uses public-key crypto, I asked: can an attacker get the public key, what does the attack need, and what does it unlock?
+
+Most answers involve "be on the network path," which is a high bar. GitHub SSH keys are the exception. Your public keys are published:
+
+```bash
+curl https://github.com/<username>.keys
+```
+
+That's a feature, not a bug, and it was totally fine as long as nobody could work backwards from a public key to its private key. If that becomes feasible, the attack needs no network access and nothing of yours. Just math, offline, on a key anyone can download. And what it unlocks is everything you can do on GitHub: private repos, pushes, and through Actions workflows, whatever deploy secrets and cloud credentials your CI holds.
+
+Ed25519 is the default key type for most of us, and it's squarely in the suspected set. (Mine were RSA-3072, the NSA's own fallback size and probably fine. I switched anyway: the point is removing a category of attack, not reacting to one algorithm.)
+
+The fix is cheap: authenticate git over HTTPS with a token managed by the [`gh` CLI](https://cli.github.com/). A token is random. It isn't derived from anything public, so there's nothing to compute. The attack goes from "anyone, offline" to "someone on the network path between you and GitHub," which is the same exposure every HTTPS login on the internet already has.
+
+### Can't I just wait for GitHub?
+
+Partly. GitHub has dropped DSA keys and password auth before, and it'll deprecate a broken key type when the break is public. But whoever has the method privately gets to use it first, against keys that are already published. There's a window between "feasible for someone" and "GitHub's deadline," and the switch takes ten minutes.
+
+## The switch
+
+You need `gh` 2.103.0 or later for expiring tokens. Before you start: what grants access is the public key *registered on your account*, not whatever your laptop happens to use. Pointing git at HTTPS does nothing while the key is still registered.
+
+### 1. Remove your SSH keys from GitHub
+
+Delete your authentication keys at [github.com/settings/keys](https://github.com/settings/keys). This breaks SSH access to GitHub immediately on every machine, so do it when you're ready to finish the rest.
+
+It's reversible: your private key is still on your laptop, so you can re-add the `.pub` file if you need to (and re-authorize it for any SSO org). Signing keys can stay; a forged commit signature doesn't grant access.
+
+### 2. Clear old GitHub credentials
+
+```bash
+printf 'protocol=https\nhost=github.com\n\n' | git credential reject
+```
+
+Git doesn't store credentials itself; it asks credential helpers (the macOS keychain, Git Credential Manager, `~/.git-credentials`) and uses the first answer. This tells every helper to forget what it holds for github.com. Skip it, and an old token in your keychain can quietly keep working while you think git is using `gh`. Ask me how I know.
+
+### 3. Log in with gh
+
+```bash
+gh auth login --hostname github.com --git-protocol https --web --expiring
+```
+
+`--expiring` makes the token last only hours; `gh` refreshes it in the background, so a leaked copy goes stale fast. It's opt-in and [fairly new](https://github.blog/changelog/2026-10-21-github-cli-opt-in-to-expiring-auto-refreshing-oauth-tokens).
+
+When it asks "Authenticate Git with your GitHub credentials?", answer **No**. This one got me. If another credential helper is already configured (Homebrew's git sets up the keychain), saying yes makes `gh` *save a copy* of its token into the keychain rather than serve it. Git keeps working, through a stored copy that never refreshes. Step 4 does this properly.
+
+### 4. Make gh git's credential helper for GitHub
+
+```bash
+gh auth setup-git
+```
+
+This adds a block like this to `~/.gitconfig`:
+
+```ini
+[credential "https://github.com"]
+	helper =
+	helper = !/opt/homebrew/bin/gh auth git-credential
+```
+
+The empty `helper =` clears any helpers inherited from system config, for github.com only. Then git asks `gh` for the current token every time it connects. Other hosts keep using whatever they used before.
+
+### 5. Route SSH remotes over HTTPS
+
+Your existing clones still have `git@github.com:...` URLs. Rather than editing every one:
+
+```bash
+git config --global --add url."https://github.com/".insteadOf git@github.com:
+git config --global --add url."https://github.com/".insteadOf ssh://git@github.com/
+```
+
+Git rewrites the prefix on every connection, which also covers submodules and git dependencies in your `Gemfile` or `package.json`. The stored URLs don't change. Which leads to a gotcha: `git remote -v` shows URLs *after* rewriting, so your SSH remotes will suddenly display as HTTPS. To see what's actually stored:
+
+```bash
+git config --get remote.origin.url
+# => git@github.com:me/my-repo.git
+```
+
+## Did it work?
+
+Run these from inside a **private** repo. My first test used a public one, and of course it worked: git never asks for credentials to read a public repo. Proved nothing.
+
+GitHub should no longer accept your SSH key:
+
+```bash
+ssh -T git@github.com
+# => git@github.com: Permission denied (publickey).
+```
+
+If it greets you by username, a key is still registered.
+
+`gh` should be the only credential helper for GitHub:
+
+```bash
+git --no-pager config --show-origin --get-all credential.https://github.com.helper
+# => file:/Users/me/.gitconfig
+# => file:/Users/me/.gitconfig	!/opt/homebrew/bin/gh auth git-credential
+```
+
+The blank first entry matters; without it, the keychain still runs ahead of `gh`.
+
+And git should actually *call* only `gh` when it connects:
+
+```bash
+GIT_TRACE=1 git ls-remote origin HEAD 2>&1 >/dev/null | grep -o "run_command: .*credential.*"
+# => run_command: '/opt/homebrew/bin/gh auth git-credential get'
+# => run_command: '/opt/homebrew/bin/gh auth git-credential store'
+```
+
+`get` is git asking for a token. `store` is git offering the working credential back to every helper after GitHub accepts it. If you see `credential-osxkeychain` here, that's how a token ends up copied into the keychain.
+
+Then clean up: revoke apps and tokens you don't use at [github.com/settings/applications](https://github.com/settings/applications) and [github.com/settings/tokens](https://github.com/settings/tokens). Keep "GitHub CLI"; revoking it kills every `gh` login, including the one you just made. Repeat on your other machines.
+
+## If your dotfiles own ~/.gitconfig
+
+If your dotfiles install *copies* `~/.gitconfig` into place, the next install silently erases steps 4 and 5, and you'll drift back to pasting a long-lived token into the keychain. Put this in the repo's copy instead:
+
+```ini
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential
+[url "https://github.com/"]
+	insteadOf = git@github.com:
+	insteadOf = ssh://git@github.com/
+```
+
+It calls `gh` by name, because `gh auth setup-git` writes an absolute path, and that path differs between Apple silicon and Intel Macs.
+
+That's it. My [github.com/ozydingo.keys](https://github.com/ozydingo.keys) is now a blank page, which is the most secure thing I've published all year.
