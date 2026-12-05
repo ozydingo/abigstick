@@ -1,6 +1,6 @@
 ---
 title: "Your Public Key Is Public"
-description: "Something, something, AI broke encryption? What the news actually says, why GitHub SSH keys are the first thing to fix, and the five-step switch to gh-managed tokens."
+description: "Something, something, AI broke encryption? What the news actually says, why GitHub SSH keys are the first thing to fix, and the four-step switch to gh-managed tokens."
 date: 2026-12-04 09:00:00 -0500
 tags: [security, git, github, cryptography, ai]
 ---
