@@ -1,6 +1,6 @@
 ---
 title: "Your Public Key Is Public"
-description: "Did AI just break encryption? Here we sift through the hype and act on the substance."
+description: "Did AI just break encryption? Let's sift through the hype and act on the substance."
 date: 2026-12-04 09:00:00 -0500
 tags: [security, git, github, cryptography, ai]
 ---
