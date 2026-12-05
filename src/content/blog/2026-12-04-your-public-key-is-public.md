@@ -5,9 +5,7 @@ date: 2026-12-04 09:00:00 -0500
 tags: [security, git, github, cryptography, ai]
 ---
 
-Something, something, AI broke encryption?
-
-That was roughly my level of understanding at the start of this week. A coworker dropped a link to a tweet from Cloudflare's CEO in Slack, someone else mentioned OpenAI's math results, and the general vibe was somewhere between "the internet is over" and "it's crypto Twitter, ignore it." I wanted to know which one it was, and whether I needed to do anything. It turns out the answer is "a bit of both" and "yes, one cheap thing, today."
+A coworker dropped a link to a tweet from Cloudflare's CEO in Slack. Someone else mentioned OpenAI's math results. Wait, there was a government statements about it? So where are we now on the scale of "crytpo twitter engagement farm" to "the internet is over"? Should I actually do anything about the new? The answer may depend on your risk tolerance, but the current situation crosses mine, and the first thing on my list of actions was to retire all my github ssh keys. Here's what I did and how it's working.
 
 ## Hype, then not hype
 
