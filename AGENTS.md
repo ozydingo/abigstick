@@ -24,11 +24,21 @@ make publish     # Build + sync dist/ to GCS (deploys to production)
 
 **Layouts**: `BaseLayout.astro` wraps all pages (header, nav, footer). `PostLayout.astro` extends it with prose styling for blog posts.
 
-## Previewing a draft for review
+## Writing style
 
-To get Andrew's comments on a draft post, publish it as a private claude.ai artifact instead of deploying it. **Never run `make publish` for a preview**; it deploys to production.
+The voice and style guide for posts is `.claude/skills/new-post/SKILL.md`. Follow it for any post you draft or edit, including its "Things to avoid" list (no engagement-bait teasers: state the point plainly).
+
+## Reviewing a draft
+
+Andrew reviews drafts by editing a Claude Doc directly; he usually knows the exact wording he wants. **Never run `make publish` for a review**; it deploys to production.
 
 1. Write the post in `src/content/blog/YYYY-MM-DD-slug.md`.
-2. Run `npm run preview-post -- <slug-or-markdown-path> [out.html]` (`scripts/preview-post.mjs`). It builds the site and writes the post's page as one self-contained HTML file, since an artifact can't load the site's own files: CSS inlined, favicon and local images as data URIs, other root-relative links pointed at `https://www.abigstick.com`, Google Fonts left as-is. It prints the output path, which defaults to the OS temp dir (never `dist/`).
-3. Publish that file with the claude-artifacts `publish_files` tool, served as `index.html`, titled `Preview: <post title>`. Give Andrew the link.
-4. Read his feedback with `read_comments` / `read_all_comments` (`reply_comment`, `resolve_comment` as needed). Edit the markdown, rerun step 2, and republish to the **same** artifact with `publish_files` plus its `slug` and `base_version`. Don't create a new artifact per revision.
+2. Create a Claude Doc with the docs connector, named `Draft: <post title>`. Its markdown is the post's `# <title>`, the byline, a `**Description:** <description>` line, then the post body as-is. The date and tags stay in the frontmatter only. Give Andrew the link.
+3. Keep the doc's `rev` from the create ack as your bookmark.
+4. When Andrew says he's done editing, read only what changed: `read` the doc body with `{"kind":"view","sinceRev":<bookmark>}`. Copy his edits into the markdown word for word, and update the bookmark. Don't re-export or re-read the whole doc.
+5. Answer comments he sends to Claude in the doc's own comment thread, as the docs connector describes.
+6. Rebuild (`npm run build`), commit, and push the post branch.
+
+Gotcha: the doc's Markdown export escapes `~` in headings as `\~`; drop the backslash.
+
+To see the post rendered with the site's styles, only when asked: run `npm run preview-post -- <slug-or-markdown-path> [out.html]` (`scripts/preview-post.mjs`). It writes the post page as one self-contained HTML file to the OS temp dir: CSS inlined, favicon and local images as data URIs, other links pointed at `https://www.abigstick.com`. Publish that file as a private claude.ai artifact with the claude-artifacts `publish_files` tool, served as `index.html`. Republish revisions to the same artifact using its `slug` and `base_version`.

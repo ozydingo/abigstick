@@ -36,6 +36,7 @@ Things to avoid:
 - Explaining what the reader already knows
 - Marketing language or hype
 - Summarizing what you just said at the end
+- Engagement-bait teasers that hold back the point to pull the reader forward ("Here's what to do about it", "The answer might surprise you", "It turns out the answer is..."). State it plainly instead: "I retired my GitHub SSH keys."
 
 ---
 
