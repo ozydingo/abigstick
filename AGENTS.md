@@ -26,7 +26,7 @@ make publish     # Build + sync dist/ to GCS (deploys to production)
 
 ## Writing style
 
-The voice and style guide for posts is `.claude/skills/new-post/SKILL.md`. Follow it for any post you draft or edit, including its "Things to avoid" list (no engagement-bait teasers: state the point plainly).
+The voice and style guide for posts is `.claude/skills/new-post/SKILL.md`. Follow it for any post you draft or edit, including its "Things to avoid" list: no engagement-bait teasers, and get to the point.
 
 ## Reviewing a draft
 
