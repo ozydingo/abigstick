@@ -5,7 +5,7 @@ date: 2026-12-04 09:00:00 -0500
 tags: [security, git, github, cryptography, ai]
 ---
 
-A coworker dropped a link to a tweet from Cloudflare's CEO in Slack. Someone else mentioned OpenAI's math results. Wait, there was a government statements about it? So where are we now on the scale of "crytpo twitter engagement farm" to "the internet is over"? Should I actually do anything about the new? The answer may depend on your risk tolerance, but the current situation crosses mine, and the first thing on my list of actions was to retire all my github ssh keys. Here's what I did and how it's working.
+A coworker dropped a link to a tweet from Cloudflare's CEO in Slack. Someone else mentioned OpenAI's math results. Wait, there were government statements about it? So where are we now on the scale of "crypto Twitter engagement farm" to "the internet is over"? Should I actually do anything about the news? The answer may depend on your risk tolerance, but the current situation crosses mine, and the first thing on my list of actions was to retire all my GitHub SSH keys. Here's my runbook in case you want to do the same.
 
 ## Hype, then not hype
 
@@ -15,19 +15,15 @@ There's been a steady drip of AI-and-cryptography news this year, and most of it
 - OpenAI published big batches of AI-generated math through the fall. None of it attacked encryption directly, but it's what got the cryptocurrency world nervous about elliptic curves.
 - On November 30, Anthropic released papers on a theoretical quantum attack against the lattice math behind the *new* post-quantum standards. An independent panel of cryptographers [called the cost "galactic"](https://cirg.org/statements/1/).
 
-When I first ran the news through my "is this real" filter, the verdict was: real research, nothing to change. Then a teammate's link to [Matthew Prince's replies](https://x.com/AndrewCurran_/status/2128343597850448185) led me to the thing I'd missed.
+The news ran through my "AI Hype" filter (just an agent skill of the same name), landing on a verdict: real research, nothing to change. Then one more link to [Matthew Prince's replies](https://x.com/AndrewCurran_/status/2128343597850448185) led me to something I'd missed in the noise.
 
-On December 2, the ONCD, NSA and CISA put out a [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) saying US AI companies had "disclosed discoveries that impact the security of some cryptography currently in use." The same day: an [NSA advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) on immediate steps toward post-quantum crypto, and a [joint statement](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography) from Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle backing it. Eight rivals co-signing within hours doesn't happen by accident.
+On December 2, the ONCD, NSA and CISA put out a [joint statement](https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities) saying (once you've picked up your eyes from rolling across the floor after reading "the latest generation of SI models") that US AI companies had "disclosed discoveries that impact the security of some cryptography currently in use." The same day: an [NSA advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/) on immediate steps toward post-quantum crypto, and a [joint statement](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography) from Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle backing it. Official government statements with eight rivals co-signing within hours are a strong signal.
 
-That's different in kind. It's not a rumor or a viral post; it's the government saying something real was disclosed about crypto that's in use *today*. (It also refers to "the latest generation of SI models," which I'm choosing to ignore.)
+But put down the tin foil hat for a second. The statement's direct words call it "not an immediate and widespread threat," names no specific algorithms, and sets no deadline. The most consistent reading is an attack that's a lot cheaper than anyone thought but still expensive. A shrinking safety margin, not an open lock, specific to public-key-encryption -- which is what led me to target my GitHub SSH keys for retirement as a precaution.
 
-It's still not "AI broke encryption." The statement calls it "not an immediate and widespread threat," names no algorithms, and sets no deadline. The most consistent reading is an attack that's a lot cheaper than anyone thought but still expensive: a shrinking safety margin, not an open lock. The lesson for me was that the earlier noise was mostly noise, which made it very easy to dismiss the one item that wasn't.
+## One of these things is not like the others
 
-## Which encryption?
-
-Public-key cryptography: RSA and elliptic curves. Every action in the NSA advisory is about key exchange, signatures and certificates, and the NSA's own required suite still keeps AES-256 and SHA-384.
-
-So, the stuff people worry about first is fine:
+Public-key cryptography is clearly called out in the news we're focusing on.  This is where you upload a public key to a server (e.g. GitHub) and use a private key to sign requests to prove it's coming from you. Every action in the NSA advisory is about key exchange, signatures and certificates, and the NSA's own required suite still keeps AES-256 and SHA-384. So, some of the top items on my checklist could be dismissed as unaffected:
 
 - S3 and KMS encryption at rest: AES-256.
 - Rails encrypted attributes, credentials and cookies: AES-GCM and HMAC.
@@ -35,9 +31,13 @@ So, the stuff people worry about first is fine:
 
 Watch the naming trap: "signed" doesn't mean public-key. Rails signed cookies and JWT `HS256` are HMAC, which is symmetric. JWT `RS256`/`ES256`, SSH keys, TLS certificates and CloudFront signed URLs are public-key.
 
-Which public-key algorithms? Nobody official has said. As [reported](https://words.filippo.io/nsa-advisory/), the NSA advisory flags elliptic curves other than P-384 and P-521, and EdDSA, and Filippo Valsorda reads it as P-256 and Curve25519/Ed25519 being likely weakened, with RSA and P-384 possibly fine as stopgaps. Prince's take was broader: assume anything RSA or elliptic-curve. I'm treating the 256-bit curves as the likely target and RSA as "unclear."
+But next on the list are SSH keys. And these didn't pass the "safe" test.
 
-Why public-key and not AES? I'd always had a vague sense that public-key crypto was the *stronger* kind, because it's built on a one-way function. It isn't. AES is designed to have no exploitable structure at all. Public-key crypto *needs* structure: the public key has to be mathematically tied to the private key, and structure is exactly what attackers exploit. "Move to post-quantum," in this context, really means "move off RSA and elliptic curves": NIST's post-quantum algorithms are the only standardized replacements, whether or not quantum computers are involved.
+SSH authentication uses public-key cryptography. Signing and verification rely on a public and private key pair, and security relies on the fact that it is computationally infeasible to derive your private key from the public key.
+
+But that fact is now in question. Your public key is, well, public, and you should assume any public key you use is out in the wild. To make this point, visit [https://github.com/\<your-username\>.keys](https://github.com/%3Cusername%3E.keys). Go ahead, do it from a friend's phone using incognito mode. It's public.
+
+Once someone can reverse your public key into its private key counterpart, they can authenticate as you.
 
 ## Why GitHub SSH keys first
 
