@@ -1,0 +1,51 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# One deploy at a time. Queue rather than cancel so an rsync is never cut off midway.
+concurrency:
+  group: publish-www.abigstick.com
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # No .nvmrc or package.json "engines" in the repo, so use the current LTS.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      # Keyless auth via Workload Identity Federation (GitHub OIDC); no service-account key.
+      # Setup: docs/deploy.md
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      # Same behavior as `make publish` (gsutil -m rsync -edru):
+      #   -r recursive, -d delete extras, -e skip symlinks, -u skip if destination is newer.
+      - name: Sync dist/ to gs://www.abigstick.com
+        run: >-
+          gcloud storage rsync dist/ gs://www.abigstick.com
+          --recursive
+          --delete-unmatched-destination-objects
+          --ignore-symlinks
+          --skip-if-dest-has-newer-mtime
