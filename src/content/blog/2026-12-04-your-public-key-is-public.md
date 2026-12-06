@@ -29,9 +29,9 @@ Public-key cryptography is clearly called out in the news we're focusing on.  Th
 - Rails encrypted attributes, credentials and cookies: AES-GCM and HMAC.
 - S3 presigned URLs: HMAC-SHA256.
 
-Watch the naming trap: "signed" doesn't mean public-key. Rails signed cookies and JWT `HS256` are HMAC, which is symmetric. JWT `RS256`/`ES256`, SSH keys, TLS certificates and CloudFront signed URLs are public-key.
+(Watch the naming trap: "signed" doesn't mean public-key. Rails signed cookies and JWT `HS256` are HMAC, which is symmetric. JWT `RS256`/`ES256`, SSH keys, TLS certificates and CloudFront signed URLs are public-key.)
 
-But next on the list are SSH keys. And these didn't pass the "safe" test.
+Next on the list were SSH keys. And these didn't pass the "safe" test.
 
 SSH authentication uses public-key cryptography. Signing and verification rely on a public and private key pair, and security relies on the fact that it is computationally infeasible to derive your private key from the public key.
 
@@ -39,35 +39,21 @@ But that fact is now in question. Your public key is, well, public, and you shou
 
 Once someone can reverse your public key into its private key counterpart, they can authenticate as you.
 
-## Why GitHub SSH keys first
+Given the blast radius and value of an attack on GitHub authentication, the high visibility and ease of discovering and harvesting public GitHub user keys, and the possibility of weakened cryptography to attack these offline, it felt worth acting on. There's also a very easy way to switch to using token authentication (no public keys) using the `gh` CLI. YMMV with other SSH-authenticated services you use.
 
-For each thing in my stack that uses public-key crypto, I asked: can an attacker get the public key, what does the attack need, and what does it unlock?
+The level-headed take first. We, the public, don't yet know which key types are at risk, and the best read of the advisories suggests *weakening*, not outright cracking. Larger keys and key algorithms that are likely not in the crosshairs may be a reasonable response. Ed25519 is a common default key type, and it's squarely in the suspected set. Mine were RSA-3072, the NSA's own fallback size, and probably fine.
 
-Most answers involve "be on the network path," which is a high bar. GitHub SSH keys are the exception. Your public keys are published:
+### The switch to tokens
 
-```bash
-curl https://github.com/<username>.keys
-```
+My keys were probably fine, but I switched anyway. The point is removing a category of attack, not reacting to one algorithm. A token is random, not derived from anything public. Using it as seamlessly as using SSH auth is easy.
 
-That's a feature, not a bug, and it was totally fine as long as nobody could work backwards from a public key to its private key. If that becomes feasible, the attack needs no network access and nothing of yours. Just math, offline, on a key anyone can download. And what it unlocks is everything you can do on GitHub: private repos, pushes, and through Actions workflows, whatever deploy secrets and cloud credentials your CI holds.
+As a user, could I just trust that GitHub will be on top of the issue and ensure that its accepted authentication methods are not vulnerable to a debilitating attack like this? In part, yes. But there's a window between now and when GitHub more forcibly responds to a demonstrated, feasible attack in which a lot of damage might get dealt, and I'd just as soon not be in that game.
 
-Which key types are at risk? Nobody official has said. The NSA advisory's inventory step, [as reported](https://words.filippo.io/nsa-advisory/), flags elliptic curves other than P-384 and P-521, and EdDSA (the family Ed25519 belongs to), while keeping RSA-3072 and P-384 as the NSA's own fallbacks. Filippo Valsorda, who maintains Go's cryptography libraries, reads that as P-256 and Curve25519/Ed25519 likely weakened, with RSA and P-384 possibly fine as stopgaps. Prince's take was broader: assume anything that uses RSA or elliptic curves. So the 256-bit curves are the likely target, and RSA is unclear.
-
-Ed25519 is the default key type for most of us, and it's squarely in the suspected set. (Mine were RSA-3072, the NSA's own fallback size and probably fine. I switched anyway: the point is removing a category of attack, not reacting to one algorithm.)
-
-The fix is cheap: authenticate git over HTTPS with a token managed by the [`gh` CLI](https://cli.github.com/). A token is random. It isn't derived from anything public, so there's nothing to compute. The attack goes from "anyone, offline" to "someone on the network path between you and GitHub," which is the same exposure every HTTPS login on the internet already has.
-
-### Can't I just wait for GitHub?
-
-Partly. GitHub has dropped DSA keys and password auth before, and it'll deprecate a broken key type when the break is public. But whoever has the method privately gets to use it first, against keys that are already published. There's a window between "feasible for someone" and "GitHub's deadline," and the switch takes ten minutes.
-
-## The switch
-
-You need `gh` 2.103.0 or later for expiring tokens. Before you start: what grants access is the public key *registered on your account*, not whatever your laptop happens to use. Pointing git at HTTPS does nothing while the key is still registered.
+To switch exactly as I describe here, with expiring tokens, you need `gh` 2.103.0 or later. You can use an ancient version of `gh` if you use a non-expiring token, which is still worth doing over a persisted SSH key that might get compromised.
 
 ### 1. Remove your SSH keys from GitHub
 
-Delete your authentication keys at [github.com/settings/keys](https://github.com/settings/keys). This breaks SSH access to GitHub immediately on every machine, so do it when you're ready to finish the rest.
+Delete your authentication keys at [github.com/settings/keys](https://github.com/settings/keys). This breaks SSH access to GitHub immediately on every machine, so do it when you're ready to finish the rest. You could choose to leave deletion to the end; for me, it was a feature to see hands-on that SSH no longer worked.
 
 It's reversible: your private key is still on your laptop, so you can re-add the `.pub` file if you need to (and re-authorize it for any SSO org). Signing keys can stay; a forged commit signature doesn't grant access.
 
@@ -97,27 +83,20 @@ An expiring token only works if `gh` hands git the current token every time it c
 
 The empty `helper =` clears any helpers inherited from system config (Homebrew's git sets up the macOS keychain), for github.com only. Then git asks `gh` for the current token on every connection. Other hosts keep using whatever they used before. If you picked "Continue without it," `gh auth setup-git` writes the same block.
 
-This prompt has a history. In my first pilot I logged in *without* `--expiring`, and that version asks a different question: "Authenticate Git with your GitHub credentials?" I said yes, and since the keychain was already a helper, `gh` saved a copy of its token *into the keychain* instead of serving it. Git kept working, through a stored copy that would never refresh. So the first version of our runbook said to answer No and run `gh auth setup-git` yourself. Then we switched the runbook to expiring tokens without re-testing that path, and the advice no longer matched the prompt people actually saw. A colleague caught it by running the runbook exactly as written. Lesson re-learned: the only real test of a runbook is someone else following it on a clean machine.
-
 ### 4. Route SSH remotes over HTTPS
 
-Your existing clones still have `git@github.com:...` URLs. Rather than editing every one:
+If you used SSH, you will have existing clones that specify `git@github.com:...` as the remote. Your token won't work to authenticate any of these; it needs a repo set up with the HTTPS remote URL instead. Rather than editing every one, you can configure git to edit in-place:
 
 ```bash
 git config --global --add url."https://github.com/".insteadOf git@github.com:
 git config --global --add url."https://github.com/".insteadOf ssh://git@github.com/
 ```
 
-Git rewrites the prefix on every connection, which also covers submodules and git dependencies in your `Gemfile` or `package.json`. The stored URLs don't change. Which leads to a gotcha: `git remote -v` shows URLs *after* rewriting, so your SSH remotes will suddenly display as HTTPS. To see what's actually stored:
+`insteadOf` tells Git to rewrite the prefix on every connection, which also covers submodules and git dependencies. You want this, since you just shut off all SSH access to your GitHub account! Still, if you prefer to re-clone each repo, go nuts.
 
-```bash
-git config --get remote.origin.url
-# => git@github.com:me/my-repo.git
-```
+## Verify your new access
 
-## Did it work?
-
-Run these from inside a **private** repo. My first test used a public one, and of course it worked: git never asks for credentials to read a public repo. Proved nothing.
+Run these from inside a **private** repo, since the `gh` client does not need to authenticate for some calls to public repos.
 
 GitHub should no longer accept your SSH key:
 
@@ -152,7 +131,7 @@ Then clean up: revoke apps and tokens you don't use at [github.com/settings/appl
 
 ## If your dotfiles own ~/.gitconfig
 
-If your dotfiles install *copies* `~/.gitconfig` into place, the next install silently erases what steps 3 and 4 added, and you'll drift back to pasting a long-lived token into the keychain. Put this in the repo's copy instead:
+If your dotfiles or other source-controlled settings install *copies* `~/.gitconfig` into place, you'll want to get these config changes into your source. Make sure your installed `.gitconfig` includes:
 
 ```ini
 [credential "https://github.com"]
