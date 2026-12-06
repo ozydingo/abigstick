@@ -2,7 +2,8 @@ build:
 	npm run build
 
 publish: build
-	gsutil -m rsync -edru dist/ gs://www.abigstick.com
+	gcloud storage rsync dist/ gs://www.abigstick.com --account=ozydingo@gmail.com \
+		--recursive --delete-unmatched-destination-objects --skip-if-dest-has-newer-mtime
 
 server:
 	npm run dev
