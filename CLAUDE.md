@@ -11,6 +11,8 @@ npm run preview  # Preview built site
 make publish     # Build + sync dist/ to GCS (deploys to production)
 ```
 
+Pushes to `main` deploy automatically via `.github/workflows/publish.yml` (keyless GCP auth). One-time setup: `docs/deploy.md`.
+
 ## Architecture
 
 **Content** lives in `src/content/blog/` as Markdown files named `YYYY-MM-DD-slug.md`. The schema is defined in `src/content.config.ts` (title, description, date, tags — all required).
