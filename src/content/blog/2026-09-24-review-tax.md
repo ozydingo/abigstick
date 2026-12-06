@@ -1,8 +1,9 @@
 ---
-title: "The Review Tax"
+title: "Keep it Above the Fold: cutting the review tax"
 description: "AI didn't invent the review bottleneck, but it's very, very good at making it worse — for code and for design docs alike."
 date: 2026-09-24 09:00:00 -0400
 tags: [ai, process, engineering-culture, design-docs]
+pinned: true
 ---
 
 Hey, could you review this for me real quick?
