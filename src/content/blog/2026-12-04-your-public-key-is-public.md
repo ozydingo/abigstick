@@ -41,9 +41,9 @@ Once someone can reverse your public key into its private key counterpart, they 
 
 Given the blast radius and value of an attack on GitHub authentication, the high visibility and ease of discovering and harvesting public GitHub user keys, and the possibility of weakened cryptography to attack these offline, it felt worth acting on. There's also a very easy way to switch to using token authentication (no public keys) using the `gh` CLI. YMMV with other SSH-authenticated services you use.
 
-The level-headed take first. We, the public, don't yet know which key types are at risk, and the best read of the advisories suggests *weakening*, not outright cracking. Larger keys and key algorithms that are likely not in the crosshairs may be a reasonable response. Ed25519 is a common default key type, and it's squarely in the suspected set. Mine were RSA-3072, the NSA's own fallback size, and probably fine.
+The level-headed take first. We, the public, don't yet know which key types are at risk, and the best read of the advisories suggests *weakening*, not outright cracking. Larger keys and key algorithms that are likely not in the crosshairs may be a reasonable response. Ed25519 is a common default key type, and it's squarely in the [suspected set](https://words.filippo.io/nsa-advisory/). Mine were RSA-3072, the NSA's own fallback size, and probably fine.
 
-### The switch to tokens
+## The switch to tokens
 
 My keys were probably fine, but I switched anyway. The point is removing a category of attack, not reacting to one algorithm. A token is random, not derived from anything public. Using it as seamlessly as using SSH auth is easy.
 
@@ -83,6 +83,8 @@ An expiring token only works if `gh` hands git the current token every time it c
 
 The empty `helper =` clears any helpers inherited from system config (Homebrew's git sets up the macOS keychain), for github.com only. Then git asks `gh` for the current token on every connection. Other hosts keep using whatever they used before. If you picked "Continue without it," `gh auth setup-git` writes the same block.
 
+If you're using an older version of `gh`, or not using expiring tokens, `gh` asks "Authenticate Git with your GitHub credentials?" instead. Answer No, since Yes copies the token into your keychain, then run `gh auth setup-git`.
+
 ### 4. Route SSH remotes over HTTPS
 
 If you used SSH, you will have existing clones that specify `git@github.com:...` as the remote. Your token won't work to authenticate any of these; it needs a repo set up with the HTTPS remote URL instead. Rather than editing every one, you can configure git to edit in-place:
@@ -96,7 +98,7 @@ git config --global --add url."https://github.com/".insteadOf ssh://git@github.c
 
 ## Verify your new access
 
-Run these from inside a **private** repo, since the `gh` client does not need to authenticate for some calls to public repos.
+Run these from inside a **private** repo, since git doesn't need credentials to read a public repo.
 
 GitHub should no longer accept your SSH key:
 
