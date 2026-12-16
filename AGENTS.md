@@ -1,6 +1,6 @@
 ## Project
 
-A Big Stick (`www.abigstick.com`) is a personal coding blog built with [Astro](https://astro.build) v5, Tailwind CSS v4, and React v19. It deploys as a static site to Google Cloud Storage.
+A Big Stick (`www.abigstick.com`) is a personal coding blog built with [Astro](https://astro.build) v5, Tailwind CSS v4, and React v19. It deploys as a static site to Firebase Hosting (GCP project `enhanced-optics-219215`).
 
 ## Commands
 
@@ -8,7 +8,7 @@ A Big Stick (`www.abigstick.com`) is a personal coding blog built with [Astro](h
 npm run dev      # Start local dev server
 npm run build    # Build static site into dist/
 npm run preview  # Preview built site
-make publish     # Build + sync dist/ to GCS (deploys to production)
+make publish     # Build + firebase deploy (deploys to production)
 ```
 
 ## Architecture
