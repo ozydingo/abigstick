@@ -22,3 +22,7 @@ _site/
 .jekyll-cache/
 _deploy.yml
 .deploy
+
+# Firebase
+.firebase/
+firebase-debug.log
